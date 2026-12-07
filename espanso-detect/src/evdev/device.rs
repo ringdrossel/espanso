@@ -291,10 +291,12 @@ pub fn is_event_node(name: &str) -> bool {
 // Virtual devices (created through uinput, such as espanso's own injector
 // device or ydotoold) are located under /devices/virtual/ in sysfs.
 // Picking them up would make espanso detect its own injected keystrokes.
+// If the sysfs entry can't be resolved, the device is treated as virtual:
+// missing a device is recoverable, a feedback loop on our own keystrokes isn't.
 pub fn is_virtual_device(sys_class_input_dir: &Path, name: &str) -> bool {
     match std::fs::canonicalize(sys_class_input_dir.join(name)) {
         Ok(path) => path.to_string_lossy().contains("/virtual/"),
-        Err(_) => false,
+        Err(_) => true,
     }
 }
 
@@ -384,6 +386,6 @@ mod tests {
 
         assert!(!is_virtual_device(&class_dir, "event19"));
         assert!(is_virtual_device(&class_dir, "event20"));
-        assert!(!is_virtual_device(&class_dir, "event99"));
+        assert!(is_virtual_device(&class_dir, "event99"));
     }
 }
