@@ -259,8 +259,21 @@ impl Source for EVDEVSource {
                                 continue;
                             }
                             let path = format!("{INPUT_DIR}/{name}");
-                            if devices.values().any(|device| device.get_path() == path) {
-                                continue;
+                            if let Some((&stale_token, existing)) =
+                                devices.iter().find(|(_, device)| device.get_path() == path)
+                            {
+                                // IN_CREATE followed by IN_ATTRIB, or an ACL change
+                                if existing.is_current_node() {
+                                    continue;
+                                }
+                                // The node was recreated under the same name before the old
+                                // device reported ENODEV: drop the old one, open the new one
+                                info!("input device {} was replaced, reopening", path);
+                                if let Err(errno) = remove_from_epoll(*epfd, existing) {
+                                    error!("Could not remove {} from epoll, errno {}", path, errno);
+                                    return Err(EVDEVSourceError::Internal().into());
+                                }
+                                devices.remove(&stale_token);
                             }
                             if is_virtual_device(Path::new(SYS_CLASS_INPUT_DIR), &name) {
                                 trace!("ignoring virtual input device {}", path);
@@ -351,6 +364,21 @@ impl Source for EVDEVSource {
 
 fn add_to_epoll(epfd: i32, device: &Device, token: u64) -> std::result::Result<(), i32> {
     add_fd_to_epoll(epfd, device.get_raw_fd(), token)
+}
+
+fn remove_from_epoll(epfd: i32, device: &Device) -> std::result::Result<(), i32> {
+    if unsafe {
+        epoll_ctl(
+            epfd,
+            EPOLL_CTL_DEL,
+            device.get_raw_fd(),
+            std::ptr::null_mut(),
+        )
+    } != 0
+    {
+        return Err(unsafe { *__errno_location() });
+    }
+    Ok(())
 }
 
 fn add_fd_to_epoll(epfd: i32, fd: i32, token: u64) -> std::result::Result<(), i32> {

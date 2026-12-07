@@ -98,6 +98,19 @@ impl Device {
         self.path.clone()
     }
 
+    /// Whether the device's path still refers to the node this device was opened
+    /// from. The kernel reuses eventN names right away, so a re-plugged device can
+    /// show up under the old name before the old one reported ENODEV.
+    pub fn is_current_node(&self) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        match (self.file.metadata(), std::fs::metadata(&self.path)) {
+            (Ok(opened), Ok(current)) => {
+                opened.dev() == current.dev() && opened.ino() == current.ino()
+            }
+            _ => false,
+        }
+    }
+
     pub fn read(&self) -> Result<Vec<RawInputEvent>> {
         let errno_ptr = unsafe { libc::__errno_location() };
         let mut len: ssize_t;
