@@ -266,14 +266,23 @@ impl Source for EVDEVSource {
                                 if existing.is_current_node() {
                                     continue;
                                 }
-                                // The node was recreated under the same name before the old
-                                // device reported ENODEV: drop the old one, open the new one
-                                info!("input device {} was replaced, reopening", path);
+                                // Either the node was deleted (unlinking also raises IN_ATTRIB),
+                                // or it was recreated under the same name before the old device
+                                // reported ENODEV. In both cases the old device is stale.
+                                let node_exists = Path::new(&path).exists();
+                                if node_exists {
+                                    info!("input device {} was replaced, reopening", path);
+                                } else {
+                                    info!("input device detached: {}", path);
+                                }
                                 if let Err(errno) = remove_from_epoll(*epfd, existing) {
                                     error!("Could not remove {} from epoll, errno {}", path, errno);
                                     return Err(EVDEVSourceError::Internal().into());
                                 }
                                 devices.remove(&stale_token);
+                                if !node_exists {
+                                    continue;
+                                }
                             }
                             if is_virtual_device(Path::new(SYS_CLASS_INPUT_DIR), &name) {
                                 trace!("ignoring virtual input device {}", path);
