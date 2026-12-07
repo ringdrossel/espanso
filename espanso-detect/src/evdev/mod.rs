@@ -667,6 +667,9 @@ mod tests {
             parse_inotify_names(&buffer, header_size),
             vec!["event19".to_string(), "mouse0".to_string()]
         );
-        assert!(parse_inotify_names(&buffer[..header_size - 1], header_size).is_empty());
+        assert_eq!(
+            parse_inotify_names(&buffer[..header_size - 1], header_size),
+            Vec::<String>::new()
+        );
     }
 }
